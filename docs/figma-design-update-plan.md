@@ -66,4 +66,4 @@ The user authorized proceeding without another approval request. The desktop hom
 - `bumper-tanks-results-concept-v1.png`
 - `bumper-tanks-garage-concept-v1.png`
 
-The Figma canvas itself has not been edited: no Figma connector is exposed, and the available desktop-control initialization failed. Once Figma can be reached, import these PNGs as references and build the page structure, editable components, responsive frames, and prototype described above. These are visual concepts, not production UI assets or a substitute for editable Figma components.
+The Figma canvas itself has not been edited. The Figma connector appears in the plugin directory but is not installed, its design tools are not exposed in this session, and desktop-control initialization failed. Once the connector and target file are reachable, import these PNGs as references and build the page structure, editable components, responsive frames, and prototype described above. These are visual concepts, not production UI assets or a substitute for editable Figma components.
