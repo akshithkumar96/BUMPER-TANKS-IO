@@ -329,14 +329,8 @@ namespace BumperTanks.Network
                 return;
             }
 
-            var lines = text.Split('\n');
-            foreach (var line in lines)
-            {
-                var json = line.Trim('\r', '\n', ' ', '\t');
-                if (json.Length == 0) continue;
-                try { ProcessServerMessage(json); }
-                catch (Exception exception) { OnTransportError("Invalid realtime message: " + exception.Message); }
-            }
+            try { ProcessServerMessage(text); }
+            catch (Exception exception) { OnTransportError("Invalid realtime message: " + exception.Message); }
         }
 
         private void ProcessServerMessage(string json)
