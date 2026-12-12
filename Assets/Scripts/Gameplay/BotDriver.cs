@@ -51,26 +51,28 @@ namespace BumperTanks.Gameplay
         private static Vector2 FindNearestCollectible(Vector2 origin, Vector2 fallback)
         {
             var target = fallback;
-            var bestDistance = 8f;
+            var bestDistanceSquared = 64f;
             var gems = ActiveGameplayRegistry.Gems;
             for (var i = 0; i < gems.Count; i++)
             {
                 var gem = gems[i];
                 if (gem == null) continue;
-                var distance = Vector2.Distance(origin, gem.transform.position);
-                if (distance >= bestDistance) continue;
-                bestDistance = distance;
-                target = gem.transform.position;
+                var position = (Vector2)gem.transform.position;
+                var distanceSquared = (origin - position).sqrMagnitude;
+                if (distanceSquared >= bestDistanceSquared) continue;
+                bestDistanceSquared = distanceSquared;
+                target = position;
             }
             var powerUps = ActiveGameplayRegistry.PowerUps;
             for (var i = 0; i < powerUps.Count; i++)
             {
                 var powerUp = powerUps[i];
                 if (powerUp == null) continue;
-                var distance = Vector2.Distance(origin, powerUp.transform.position);
-                if (distance >= bestDistance) continue;
-                bestDistance = distance;
-                target = powerUp.transform.position;
+                var position = (Vector2)powerUp.transform.position;
+                var distanceSquared = (origin - position).sqrMagnitude;
+                if (distanceSquared >= bestDistanceSquared) continue;
+                bestDistanceSquared = distanceSquared;
+                target = position;
             }
             return target;
         }

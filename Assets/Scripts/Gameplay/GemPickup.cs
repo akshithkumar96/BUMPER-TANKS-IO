@@ -25,7 +25,9 @@ namespace BumperTanks.Gameplay
             {
                 var tank = tanks[i];
                 if (tank == null) continue;
-                if (!tank.HasMagnet || Vector2.Distance(transform.position, tank.Position) > 4f) continue;
+                if (!tank.HasMagnet) continue;
+                var offset = tank.Position - (Vector2)transform.position;
+                if (offset.sqrMagnitude > 16f) continue;
                 transform.position = Vector2.MoveTowards(transform.position, tank.Position, 7f * Time.deltaTime);
             }
         }
