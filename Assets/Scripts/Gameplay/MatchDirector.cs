@@ -26,7 +26,7 @@ namespace BumperTanks.Gameplay
         public int CollapseSteps => collapseSteps;
         public TankController2D Winner => winner;
         public ScoreService Scores => scores;
-        public int RemainingPlayers => FindObjectsByType<TankController2D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+        public int RemainingPlayers => ActiveGameplayRegistry.Tanks.Count;
         public ArenaBounds Bounds { get; private set; }
 
         private void Awake()
@@ -90,7 +90,7 @@ namespace BumperTanks.Gameplay
         private void FillBotsWhenDue()
         {
             if (filledBots || !botFill.FillDue(Elapsed)) return;
-            var current = FindObjectsByType<TankController2D>(FindObjectsSortMode.None).Length;
+            var current = ActiveGameplayRegistry.Tanks.Count;
             foreach (var slot in botFill.BotSlots(current))
             {
                 var bot = ArenaBootstrap.CreateBot($"Fill Bot {slot + 1}", new Vector2(-6f + (slot % 4) * 4f, 4f + (slot / 4) * 1.2f));
@@ -133,22 +133,33 @@ namespace BumperTanks.Gameplay
                 var damage = MatchRules.BoundaryDamagePerSecond(Elapsed) * Time.deltaTime;
                 if (damage > 0f)
                 {
-                    foreach (var tank in FindObjectsByType<TankController2D>(FindObjectsSortMode.None))
+                    var tanks = ActiveGameplayRegistry.Tanks;
+                    for (var i = 0; i < tanks.Count; i++)
                     {
+                        var tank = tanks[i];
+                        if (tank == null) continue;
                         if (!Bounds.Contains(tank.transform.position)) tank.ApplyBoundaryDamage(damage);
                     }
                 }
             }
-            foreach (var gem in FindObjectsByType<GemPickup>(FindObjectsSortMode.None))
-                if (!Bounds.Contains(gem.transform.position)) Destroy(gem.gameObject);
-            foreach (var powerUp in FindObjectsByType<PowerUpPickup>(FindObjectsSortMode.None))
-                if (!Bounds.Contains(powerUp.transform.position)) Destroy(powerUp.gameObject);
+            var gems = ActiveGameplayRegistry.Gems;
+            for (var i = 0; i < gems.Count; i++)
+            {
+                var gem = gems[i];
+                if (gem != null && !Bounds.Contains(gem.transform.position)) Destroy(gem.gameObject);
+            }
+            var powerUps = ActiveGameplayRegistry.PowerUps;
+            for (var i = 0; i < powerUps.Count; i++)
+            {
+                var powerUp = powerUps[i];
+                if (powerUp != null && !Bounds.Contains(powerUp.transform.position)) Destroy(powerUp.gameObject);
+            }
         }
 
         private void ResolveWinner()
         {
-            var alive = FindObjectsByType<TankController2D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            if (alive.Length == 1)
+            var alive = ActiveGameplayRegistry.Tanks;
+            if (alive.Count == 1)
             {
                 winner = alive[0];
                 return;
