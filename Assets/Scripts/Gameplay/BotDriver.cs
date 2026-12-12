@@ -14,8 +14,11 @@ namespace BumperTanks.Gameplay
         private void Update()
         {
             TankController2D player = null;
-            foreach (var candidate in FindObjectsByType<TankController2D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            var tanks = ActiveGameplayRegistry.Tanks;
+            for (var i = 0; i < tanks.Count; i++)
             {
+                var candidate = tanks[i];
+                if (candidate == null) continue;
                 if (candidate.IsPlayer)
                 {
                     player = candidate;
@@ -45,15 +48,21 @@ namespace BumperTanks.Gameplay
         {
             var target = fallback;
             var bestDistance = 8f;
-            foreach (var gem in FindObjectsByType<GemPickup>(FindObjectsSortMode.None))
+            var gems = ActiveGameplayRegistry.Gems;
+            for (var i = 0; i < gems.Count; i++)
             {
+                var gem = gems[i];
+                if (gem == null) continue;
                 var distance = Vector2.Distance(origin, gem.transform.position);
                 if (distance >= bestDistance) continue;
                 bestDistance = distance;
                 target = gem.transform.position;
             }
-            foreach (var powerUp in FindObjectsByType<PowerUpPickup>(FindObjectsSortMode.None))
+            var powerUps = ActiveGameplayRegistry.PowerUps;
+            for (var i = 0; i < powerUps.Count; i++)
             {
+                var powerUp = powerUps[i];
+                if (powerUp == null) continue;
                 var distance = Vector2.Distance(origin, powerUp.transform.position);
                 if (distance >= bestDistance) continue;
                 bestDistance = distance;

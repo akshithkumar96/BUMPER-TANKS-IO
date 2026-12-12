@@ -87,6 +87,10 @@ namespace BumperTanks.Gameplay
             aimTrajectory.enabled = false;
         }
 
+        private void OnEnable() => ActiveGameplayRegistry.Add(ActiveGameplayRegistry.Tanks, this);
+
+        private void OnDisable() => ActiveGameplayRegistry.Remove(ActiveGameplayRegistry.Tanks, this);
+
         private void Update()
         {
             if (!playerControlled || Camera.main == null) return;

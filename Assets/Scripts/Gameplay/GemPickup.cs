@@ -5,6 +5,10 @@ namespace BumperTanks.Gameplay
     [RequireComponent(typeof(CircleCollider2D))]
     public sealed class GemPickup : MonoBehaviour
     {
+        private void OnEnable() => ActiveGameplayRegistry.Add(ActiveGameplayRegistry.Gems, this);
+
+        private void OnDisable() => ActiveGameplayRegistry.Remove(ActiveGameplayRegistry.Gems, this);
+
         private void Awake()
         {
             var sprite = gameObject.AddComponent<SpriteRenderer>();
@@ -16,8 +20,11 @@ namespace BumperTanks.Gameplay
 
         private void Update()
         {
-            foreach (var tank in FindObjectsByType<TankController2D>(FindObjectsSortMode.None))
+            var tanks = ActiveGameplayRegistry.Tanks;
+            for (var i = 0; i < tanks.Count; i++)
             {
+                var tank = tanks[i];
+                if (tank == null) continue;
                 if (!tank.HasMagnet || Vector2.Distance(transform.position, tank.Position) > 4f) continue;
                 transform.position = Vector2.MoveTowards(transform.position, tank.Position, 7f * Time.deltaTime);
             }

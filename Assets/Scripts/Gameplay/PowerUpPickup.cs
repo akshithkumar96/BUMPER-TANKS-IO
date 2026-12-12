@@ -6,6 +6,10 @@ namespace BumperTanks.Gameplay
     [RequireComponent(typeof(CircleCollider2D))]
     public sealed class PowerUpPickup : MonoBehaviour
     {
+        private void OnEnable() => ActiveGameplayRegistry.Add(ActiveGameplayRegistry.PowerUps, this);
+
+        private void OnDisable() => ActiveGameplayRegistry.Remove(ActiveGameplayRegistry.PowerUps, this);
+
         public PowerUpType Type { get; set; }
         public bool IsCollected { get; private set; }
 
