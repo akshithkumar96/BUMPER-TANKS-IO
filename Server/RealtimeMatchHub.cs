@@ -563,14 +563,14 @@ public sealed class RealtimeMatchHub : IDisposable
                         var arenaBounds = GetArenaBounds(matchElapsed);
                         shotSegments.Clear();
                         var tickPlayers = players.Values.ToArray();
-                        foreach (var player in tickPlayers.Where(player => player.IsBot))
-                            UpdateBotInput(player, tickPlayers, tick, arenaBounds);
+                        foreach (var player in tickPlayers)
+                            if (player.IsBot) UpdateBotInput(player, tickPlayers, tick, arenaBounds);
                         foreach (var player in tickPlayers) Simulate(player, tick, matchElapsed, arenaBounds);
                         ResolvePickups(matchElapsed);
                         ResolveWhirlwinds();
                         ResolveShots(arenaBounds);
-                        ResolveBumps(matchElapsed);
-                        ResolveMatchEnd(matchElapsed);
+                        ResolveBumps(matchElapsed, tickPlayers);
+                        ResolveMatchEnd(matchElapsed, tickPlayers);
                         if (finished && !matchReceiptsIssued)
                         {
                             var persistedForAllParticipants = true;
@@ -615,43 +615,67 @@ public sealed class RealtimeMatchHub : IDisposable
                                 finishedPersistenceRetryDelaySeconds = Math.Min(30, Math.Max(1, finishedPersistenceRetryDelaySeconds * 2));
                         }
                         var phase = finished ? "finished" : GetPhase(matchElapsed);
-                        var states = players.Values.Select(player => new
+                        var states = new object[tickPlayers.Length];
+                        for (var i = 0; i < tickPlayers.Length; i++)
                         {
-                            playerId = player.PlayerId,
-                            archetype = player.Archetype,
-                            position = new { x = player.Position.X, y = player.Position.Y },
-                            velocity = new { x = player.Velocity.X, y = player.Velocity.Y },
-                            health = player.Health,
-                            alive = player.Alive,
-                            eliminations = player.Eliminations,
-                            shielded = tick < player.ShieldUntilTick,
-                            whirling = tick < player.WhirlwindUntilTick,
-                            gems = player.Gems,
-                            nitroActive = tick < player.NitroUntilTick,
-                            megaBulletActive = tick < player.MegaBulletUntilTick,
-                            magnetActive = tick < player.MagnetUntilTick
-                        }).ToArray();
-                        recipients = players.Values.Where(player => player.Connection is not null).Select(player => player.Connection!).ToArray();
-                        snapshot = new
+                            var player = tickPlayers[i];
+                            states[i] = new
+                            {
+                                playerId = player.PlayerId,
+                                archetype = player.Archetype,
+                                position = new { x = player.Position.X, y = player.Position.Y },
+                                velocity = new { x = player.Velocity.X, y = player.Velocity.Y },
+                                health = player.Health,
+                                alive = player.Alive,
+                                eliminations = player.Eliminations,
+                                shielded = tick < player.ShieldUntilTick,
+                                whirling = tick < player.WhirlwindUntilTick,
+                                gems = player.Gems,
+                                nitroActive = tick < player.NitroUntilTick,
+                                megaBulletActive = tick < player.MegaBulletUntilTick,
+                                magnetActive = tick < player.MagnetUntilTick
+                            };
+                        }
+                        var recipientCount = 0;
+                        foreach (var player in tickPlayers) if (player.Connection is not null) recipientCount++;
+                        var recipientBuffer = new RealtimeConnection[recipientCount];
+                        var recipientIndex = 0;
+                        foreach (var player in tickPlayers)
+                            if (player.Connection is not null) recipientBuffer[recipientIndex++] = player.Connection!;
+                        recipients = recipientBuffer;
+                        var availableGemCount = 0;
+                        foreach (var gem in gems) if (gem.Available) availableGemCount++;
+                        var gemStates = new object[availableGemCount];
+                        for (int i = 0, output = 0; i < gems.Count; i++)
                         {
-                            type = "snapshot", tick, players = states, phase,
-                            elapsedSeconds = MathF.Min((float)matchElapsed.TotalSeconds, MatchDurationSeconds),
-                            remainingSeconds = MathF.Max(0f, MatchDurationSeconds - (float)matchElapsed.TotalSeconds),
-                            arenaBounds = new { halfWidth = arenaBounds.HalfWidth, halfHeight = arenaBounds.HalfHeight },
-                            winnerPlayerId,
-                            gems = gems.Where(gem => gem.Available).Select(gem => new
+                            var gem = gems[i];
+                            if (!gem.Available) continue;
+                            gemStates[output++] = new
                             {
                                 pickupId = gem.PickupId,
                                 position = new { x = gem.Position.X, y = gem.Position.Y },
                                 value = matchElapsed.TotalSeconds >= 60d ? 2 : 1
-                            }).ToArray(),
-                            powerUps = powerUps.Where(powerUp => powerUp.Available).Select(powerUp => new
+                            };
+                        }
+                        var availablePowerUpCount = 0;
+                        foreach (var powerUp in powerUps) if (powerUp.Available) availablePowerUpCount++;
+                        var powerUpStates = new object[availablePowerUpCount];
+                        for (int i = 0, output = 0; i < powerUps.Count; i++)
+                        {
+                            var powerUp = powerUps[i];
+                            if (!powerUp.Available) continue;
+                            powerUpStates[output++] = new
                             {
                                 pickupId = powerUp.PickupId,
                                 type = powerUp.Type,
                                 position = new { x = powerUp.Position.X, y = powerUp.Position.Y }
-                            }).ToArray(),
-                            shots = shotSegments.Select(shot => new
+                            };
+                        }
+                        var shotStates = new object[shotSegments.Count];
+                        for (var i = 0; i < shotSegments.Count; i++)
+                        {
+                            var shot = shotSegments[i];
+                            shotStates[i] = new
                             {
                                 shotId = shot.ShotId,
                                 ownerPlayerId = shot.OwnerPlayerId,
@@ -664,7 +688,18 @@ public sealed class RealtimeMatchHub : IDisposable
                                 hit = shot.Hit,
                                 shieldBlocked = shot.ShieldBlocked,
                                 deflected = shot.DeflectedBySpinner
-                            }).ToArray()
+                            };
+                        }
+                        snapshot = new
+                        {
+                            type = "snapshot", tick, players = states, phase,
+                            elapsedSeconds = MathF.Min((float)matchElapsed.TotalSeconds, MatchDurationSeconds),
+                            remainingSeconds = MathF.Max(0f, MatchDurationSeconds - (float)matchElapsed.TotalSeconds),
+                            arenaBounds = new { halfWidth = arenaBounds.HalfWidth, halfHeight = arenaBounds.HalfHeight },
+                            winnerPlayerId,
+                            gems = gemStates,
+                            powerUps = powerUpStates,
+                            shots = shotStates
                         };
                     }
                     if (snapshot is not null && recipients.Length > 0)
@@ -711,17 +746,20 @@ public sealed class RealtimeMatchHub : IDisposable
 
         private void UpdateBotInput(RealtimePlayer bot, IReadOnlyList<RealtimePlayer> tickPlayers, int tick, ArenaBounds arenaBounds)
         {
-            var targets = tickPlayers
-                .Where(candidate => candidate.Alive && candidate.PlayerId != bot.PlayerId)
-                .Select(candidate => new
-                {
-                    Player = candidate,
-                    DistanceSquared = (candidate.Position - bot.Position).LengthSquared
-                })
-                .OrderBy(candidate => candidate.DistanceSquared * (candidate.Player.IsBot ? 1.2f : 1f))
-                .ToArray();
-
-            var target = targets.FirstOrDefault()?.Player;
+            RealtimePlayer? target = null;
+            var bestTargetScore = float.PositiveInfinity;
+            var nearbyOpponent = false;
+            for (var i = 0; i < tickPlayers.Count; i++)
+            {
+                var candidate = tickPlayers[i];
+                if (!candidate.Alive || candidate.PlayerId == bot.PlayerId) continue;
+                var distanceSquared = (candidate.Position - bot.Position).LengthSquared;
+                if (distanceSquared <= 2.5f * 2.5f) nearbyOpponent = true;
+                var score = distanceSquared * (candidate.IsBot ? 1.2f : 1f);
+                if (score >= bestTargetScore) continue;
+                bestTargetScore = score;
+                target = candidate;
+            }
             var movement = new WireVector(0f, 0f);
             if (target is not null)
             {
@@ -756,7 +794,7 @@ public sealed class RealtimeMatchHub : IDisposable
                     {
                         "SpeedyBumper" => distance > 3.5f,
                         "HeavyDozer" => distance <= 2.8f,
-                        "RicochetSpinner" => targets.Any(candidate => candidate.DistanceSquared <= 2.5f * 2.5f),
+                        "RicochetSpinner" => nearbyOpponent,
                         _ => false
                     };
                     if (shouldUseAbility)
@@ -879,8 +917,9 @@ public sealed class RealtimeMatchHub : IDisposable
 
         private void ResolveShots(ArenaBounds arenaBounds)
         {
-            foreach (var shooter in players.Values.Where(player => player.Alive && player.ShotPending))
+            foreach (var shooter in players.Values)
             {
+                if (!shooter.Alive || !shooter.ShotPending) continue;
                 shooter.ShotPending = false;
                 var direction = shooter.Aim.Normalized;
                 if (direction.LengthSquared < 0.001f) direction = new WireVector(0f, 1f);
@@ -1035,27 +1074,29 @@ public sealed class RealtimeMatchHub : IDisposable
 
         private void ResolveWhirlwinds()
         {
-            foreach (var spinner in players.Values.Where(player => player.Alive && tick < player.WhirlwindUntilTick))
-            foreach (var target in players.Values)
+            foreach (var spinner in players.Values)
             {
-                if (!target.Alive || target.PlayerId == spinner.PlayerId || spinner.WhirlwindHitPlayerIds.Contains(target.PlayerId)) continue;
-                var offset = target.Position - spinner.Position;
-                if (offset.LengthSquared > 2.5f * 2.5f) continue;
-                var direction = offset.Normalized;
-                if (direction.LengthSquared < 0.001f) direction = new WireVector(1f, 0f);
-                target.Velocity += direction * 6f;
-                spinner.WhirlwindHitPlayerIds.Add(target.PlayerId);
+                if (!spinner.Alive || tick >= spinner.WhirlwindUntilTick) continue;
+                foreach (var target in players.Values)
+                {
+                    if (!target.Alive || target.PlayerId == spinner.PlayerId || spinner.WhirlwindHitPlayerIds.Contains(target.PlayerId)) continue;
+                    var offset = target.Position - spinner.Position;
+                    if (offset.LengthSquared > 2.5f * 2.5f) continue;
+                    var direction = offset.Normalized;
+                    if (direction.LengthSquared < 0.001f) direction = new WireVector(1f, 0f);
+                    target.Velocity += direction * 6f;
+                    spinner.WhirlwindHitPlayerIds.Add(target.PlayerId);
+                }
             }
         }
 
-        private void ResolveBumps(TimeSpan matchElapsed)
+        private void ResolveBumps(TimeSpan matchElapsed, IReadOnlyList<RealtimePlayer> tickPlayers)
         {
-            var alive = players.Values.Where(player => player.Alive).ToArray();
-            for (var firstIndex = 0; firstIndex < alive.Length; firstIndex++)
-            for (var secondIndex = firstIndex + 1; secondIndex < alive.Length; secondIndex++)
+            for (var firstIndex = 0; firstIndex < tickPlayers.Count; firstIndex++)
+            for (var secondIndex = firstIndex + 1; secondIndex < tickPlayers.Count; secondIndex++)
             {
-                var first = alive[firstIndex];
-                var second = alive[secondIndex];
+                var first = tickPlayers[firstIndex];
+                var second = tickPlayers[secondIndex];
                 if (!first.Alive || !second.Alive) continue;
                 var delta = second.Position - first.Position;
                 var distanceSquared = delta.LengthSquared;
@@ -1091,22 +1132,36 @@ public sealed class RealtimeMatchHub : IDisposable
             }
         }
 
-        private void ResolveMatchEnd(TimeSpan matchElapsed)
+        private void ResolveMatchEnd(TimeSpan matchElapsed, IReadOnlyList<RealtimePlayer> tickPlayers)
         {
             if (finished) return;
-            var alivePlayers = players.Values.Where(player => player.Alive).ToArray();
-            if (alivePlayers.Length <= 1 && players.Count >= 2)
+            RealtimePlayer? lastAlive = null;
+            var aliveCount = 0;
+            foreach (var player in tickPlayers)
+            {
+                if (!player.Alive) continue;
+                aliveCount++;
+                lastAlive = player;
+            }
+            if (aliveCount <= 1 && tickPlayers.Count >= 2)
             {
                 finished = true;
-                winnerPlayerId = alivePlayers.FirstOrDefault()?.PlayerId;
+                winnerPlayerId = lastAlive?.PlayerId;
                 return;
             }
             if (matchElapsed.TotalSeconds >= MatchDurationSeconds)
             {
                 finished = true;
-                winnerPlayerId = alivePlayers.OrderByDescending(player => player.Gems)
-                    .ThenByDescending(player => player.Eliminations)
-                    .ThenByDescending(player => player.Health).FirstOrDefault()?.PlayerId;
+                RealtimePlayer? winner = null;
+                foreach (var player in tickPlayers)
+                {
+                    if (!player.Alive) continue;
+                    if (winner is null || player.Gems > winner.Gems ||
+                        (player.Gems == winner.Gems && player.Eliminations > winner.Eliminations) ||
+                        (player.Gems == winner.Gems && player.Eliminations == winner.Eliminations && player.Health > winner.Health))
+                        winner = player;
+                }
+                winnerPlayerId = winner?.PlayerId;
             }
         }
 
