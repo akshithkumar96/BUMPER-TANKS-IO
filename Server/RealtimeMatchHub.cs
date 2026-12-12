@@ -354,6 +354,7 @@ public sealed class RealtimeMatchHub : IDisposable
         private readonly List<RealtimeShotSegment> shotSegments = new();
         private readonly List<RealtimeGemPickup> gems = new();
         private readonly List<RealtimePowerUpPickup> powerUps = new();
+        private RealtimePlayer[] tickPlayerSnapshot = Array.Empty<RealtimePlayer>();
         private readonly Stopwatch elapsed = Stopwatch.StartNew();
         private readonly CancellationTokenSource stop = new();
         private Task? loop;
@@ -565,7 +566,10 @@ public sealed class RealtimeMatchHub : IDisposable
                         var matchElapsed = TimeSpan.FromSeconds((Stopwatch.GetTimestamp() - matchStartedTimestamp) / (double)Stopwatch.Frequency);
                         var arenaBounds = GetArenaBounds(matchElapsed);
                         shotSegments.Clear();
-                        var tickPlayers = players.Values.ToArray();
+                        if (tickPlayerSnapshot.Length != players.Count)
+                            tickPlayerSnapshot = new RealtimePlayer[players.Count];
+                        players.Values.CopyTo(tickPlayerSnapshot, 0);
+                        var tickPlayers = tickPlayerSnapshot;
                         foreach (var player in tickPlayers)
                             if (player.IsBot) UpdateBotInput(player, tickPlayers, tick, arenaBounds);
                         foreach (var player in tickPlayers) Simulate(player, tick, matchElapsed, arenaBounds);
