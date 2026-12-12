@@ -12,6 +12,7 @@ namespace BumperTanks.Gameplay
         private float readyAt;
         private bool shieldActive;
         private float whirlwindEndsAt;
+        private Collider2D[] overlapBuffer = new Collider2D[32];
         private readonly HashSet<int> deflectedProjectiles = new();
         private readonly HashSet<int> knockedTanks = new();
 
@@ -70,8 +71,16 @@ namespace BumperTanks.Gameplay
 
         private void ApplyWhirlwind()
         {
-            foreach (var hit in Physics2D.OverlapCircleAll(transform.position, 2.5f))
+            var hitCount = Physics2D.OverlapCircleNonAlloc(transform.position, 2.5f, overlapBuffer);
+            while (hitCount == overlapBuffer.Length)
             {
+                System.Array.Resize(ref overlapBuffer, overlapBuffer.Length * 2);
+                hitCount = Physics2D.OverlapCircleNonAlloc(transform.position, 2.5f, overlapBuffer);
+            }
+            for (var i = 0; i < hitCount; i++)
+            {
+                var hit = overlapBuffer[i];
+                if (hit == null) continue;
                 var projectile = hit.GetComponent<Projectile2D>();
                 if (projectile != null && deflectedProjectiles.Add(projectile.GetInstanceID()))
                 {

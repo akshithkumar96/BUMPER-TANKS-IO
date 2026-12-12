@@ -7,9 +7,14 @@ namespace BumperTanks.Gameplay
     {
         private const float AbilityUseRange = 6f;
         private TankController2D tank;
+        private TankAbilityController ability;
         private float nextShot;
 
-        private void Awake() => tank = GetComponent<TankController2D>();
+        private void Awake()
+        {
+            tank = GetComponent<TankController2D>();
+            ability = GetComponent<TankAbilityController>();
+        }
 
         private void Update()
         {
@@ -40,7 +45,6 @@ namespace BumperTanks.Gameplay
         public bool TryUseAbility(float targetDistance)
         {
             if (targetDistance < 0f || targetDistance > AbilityUseRange) return false;
-            var ability = GetComponent<TankAbilityController>();
             return ability != null && ability.ReadyIn <= 0f && ability.Activate();
         }
 

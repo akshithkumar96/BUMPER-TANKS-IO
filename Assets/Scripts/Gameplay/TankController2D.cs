@@ -20,6 +20,8 @@ namespace BumperTanks.Gameplay
         [SerializeField] private float projectileCooldown = 0.35f;
 
         private Rigidbody2D body;
+        private TankAbilityController ability;
+        private TankCosmeticView cosmetics;
         private TankWeapon weapon;
         private TankTuning tuning;
         private LineRenderer aimTrajectory;
@@ -53,6 +55,9 @@ namespace BumperTanks.Gameplay
         public bool RealtimeMagnetActive => realtimeMagnetActive;
         public bool IsDashing => Time.time < dashUntil;
         public float BumpKnockbackMultiplier => IsDashing ? 2.5f : 1f;
+
+        private TankAbilityController Ability => ability != null ? ability : ability = GetComponent<TankAbilityController>();
+        private TankCosmeticView Cosmetics => cosmetics != null ? cosmetics : cosmetics = GetComponent<TankCosmeticView>();
 
         public void Configure(TankArchetype value, bool isPlayer)
         {
@@ -116,8 +121,8 @@ namespace BumperTanks.Gameplay
             {
                 ReadDesktopInput();
             }
-            var ability = GetComponent<TankAbilityController>();
-            if (ability == null || !ability.Whirling)
+            var currentAbility = Ability;
+            if (currentAbility == null || !currentAbility.Whirling)
                 if (aim.sqrMagnitude > 0f) transform.up = aim;
             UpdateAimTrajectory(Input.touchCount > 0 ? aimFingerId >= 0 : Input.GetMouseButton(0));
         }
@@ -296,14 +301,14 @@ namespace BumperTanks.Gameplay
 
         public ProjectileHitResult ApplyProjectileImpact(Projectile2D projectile, TankController2D attacker, Vector2 impactDirection, float impulse)
         {
-            var ability = GetComponent<TankAbilityController>();
-            if (ability != null && ability.ShieldActive && CombatMath.IsFrontHit(aim, impactDirection))
+            var currentAbility = Ability;
+            if (currentAbility != null && currentAbility.ShieldActive && CombatMath.IsFrontHit(aim, impactDirection))
             {
                 attacker?.ApplyCollisionKnockback(-impactDirection, impulse * 0.5f);
                 projectile.Deflect(this, -impactDirection, 0.5f);
                 return ProjectileHitResult.Deflected;
             }
-            if (ability != null && ability.Whirling)
+            if (currentAbility != null && currentAbility.Whirling)
             {
                 var away = ((Vector2)projectile.transform.position - body.position).normalized;
                 projectile.Deflect(this, away, 1f);
@@ -340,8 +345,8 @@ namespace BumperTanks.Gameplay
             var other = collision.collider.GetComponent<TankController2D>();
             if (other == null || other == this || GetInstanceID() > other.GetInstanceID()) return;
 
-            GetComponent<TankCosmeticView>()?.PlayBump(collision.relativeVelocity.magnitude);
-            other.GetComponent<TankCosmeticView>()?.PlayBump(collision.relativeVelocity.magnitude);
+            Cosmetics?.PlayBump(collision.relativeVelocity.magnitude);
+            other.Cosmetics?.PlayBump(collision.relativeVelocity.magnitude);
 
             var source = this;
             var target = other;
