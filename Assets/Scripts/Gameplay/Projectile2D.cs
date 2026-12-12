@@ -21,10 +21,11 @@ namespace BumperTanks.Gameplay
         private int remainingBounces;
         private readonly HashSet<int> hitTanks = new();
 
+        private void Awake() => body = GetComponent<Rigidbody2D>();
+
         public void Launch(TankController2D firingTank, Vector2 direction, float projectileSpeed, float knockbackImpulse, float lifetime, int bounceCount = 0)
         {
             owner = firingTank;
-            body = GetComponent<Rigidbody2D>();
             impulse = knockbackImpulse;
             remainingBounces = Mathf.Max(0, bounceCount);
             expiresAt = Time.time + lifetime;
@@ -74,14 +75,14 @@ namespace BumperTanks.Gameplay
             if (normal.sqrMagnitude <= 0f)
             {
                 var bounds = obstacle.bounds;
-                var faceDistances = new[]
-                {
-                    Mathf.Abs(position.x - bounds.min.x), Mathf.Abs(bounds.max.x - position.x),
-                    Mathf.Abs(position.y - bounds.min.y), Mathf.Abs(bounds.max.y - position.y)
-                };
+                var nearestDistance = Mathf.Abs(position.x - bounds.min.x);
                 var nearestFace = 0;
-                for (var index = 1; index < faceDistances.Length; index++)
-                    if (faceDistances[index] < faceDistances[nearestFace]) nearestFace = index;
+                var distance = Mathf.Abs(bounds.max.x - position.x);
+                if (distance < nearestDistance) { nearestDistance = distance; nearestFace = 1; }
+                distance = Mathf.Abs(position.y - bounds.min.y);
+                if (distance < nearestDistance) { nearestDistance = distance; nearestFace = 2; }
+                distance = Mathf.Abs(bounds.max.y - position.y);
+                if (distance < nearestDistance) nearestFace = 3;
                 normal = nearestFace switch
                 {
                     0 => Vector2.left,
