@@ -341,6 +341,9 @@ public sealed class RealtimeMatchHub : IDisposable
 
     private sealed class RealtimeRoom : IDisposable
     {
+        private readonly record struct SnapshotVector(float x, float y);
+        private readonly record struct SnapshotArenaBounds(float halfWidth, float halfHeight);
+
         private readonly object sync = new();
         private readonly Dictionary<int, RealtimePlayer> players = new();
         private readonly Dictionary<string, RealtimePlayer> realParticipants = new(StringComparer.Ordinal);
@@ -623,8 +626,8 @@ public sealed class RealtimeMatchHub : IDisposable
                             {
                                 playerId = player.PlayerId,
                                 archetype = player.Archetype,
-                                position = new { x = player.Position.X, y = player.Position.Y },
-                                velocity = new { x = player.Velocity.X, y = player.Velocity.Y },
+                                position = new SnapshotVector(player.Position.X, player.Position.Y),
+                                velocity = new SnapshotVector(player.Velocity.X, player.Velocity.Y),
                                 health = player.Health,
                                 alive = player.Alive,
                                 eliminations = player.Eliminations,
@@ -653,7 +656,7 @@ public sealed class RealtimeMatchHub : IDisposable
                             gemStates[output++] = new
                             {
                                 pickupId = gem.PickupId,
-                                position = new { x = gem.Position.X, y = gem.Position.Y },
+                                position = new SnapshotVector(gem.Position.X, gem.Position.Y),
                                 value = matchElapsed.TotalSeconds >= 60d ? 2 : 1
                             };
                         }
@@ -668,7 +671,7 @@ public sealed class RealtimeMatchHub : IDisposable
                             {
                                 pickupId = powerUp.PickupId,
                                 type = powerUp.Type,
-                                position = new { x = powerUp.Position.X, y = powerUp.Position.Y }
+                                position = new SnapshotVector(powerUp.Position.X, powerUp.Position.Y)
                             };
                         }
                         var shotStates = new object[shotSegments.Count];
@@ -682,8 +685,8 @@ public sealed class RealtimeMatchHub : IDisposable
                                 segmentIndex = shot.SegmentIndex,
                                 bounceIndex = shot.BounceIndex,
                                 type = shot.Type,
-                                start = new { x = shot.Start.X, y = shot.Start.Y },
-                                end = new { x = shot.End.X, y = shot.End.Y },
+                                start = new SnapshotVector(shot.Start.X, shot.Start.Y),
+                                end = new SnapshotVector(shot.End.X, shot.End.Y),
                                 hitPlayerId = shot.HitPlayerId,
                                 hit = shot.Hit,
                                 shieldBlocked = shot.ShieldBlocked,
@@ -695,7 +698,7 @@ public sealed class RealtimeMatchHub : IDisposable
                             type = "snapshot", tick, players = states, phase,
                             elapsedSeconds = MathF.Min((float)matchElapsed.TotalSeconds, MatchDurationSeconds),
                             remainingSeconds = MathF.Max(0f, MatchDurationSeconds - (float)matchElapsed.TotalSeconds),
-                            arenaBounds = new { halfWidth = arenaBounds.HalfWidth, halfHeight = arenaBounds.HalfHeight },
+                            arenaBounds = new SnapshotArenaBounds(arenaBounds.HalfWidth, arenaBounds.HalfHeight),
                             winnerPlayerId,
                             gems = gemStates,
                             powerUps = powerUpStates,

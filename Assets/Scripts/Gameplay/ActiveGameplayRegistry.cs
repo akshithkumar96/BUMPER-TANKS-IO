@@ -21,6 +21,17 @@ namespace BumperTanks.Gameplay
             PowerUps.Clear();
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void RebuildForPlayModeWithoutSceneReload()
+        {
+            foreach (var tank in Object.FindObjectsByType<TankController2D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                Add(Tanks, tank);
+            foreach (var gem in Object.FindObjectsByType<GemPickup>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                Add(Gems, gem);
+            foreach (var powerUp in Object.FindObjectsByType<PowerUpPickup>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                Add(PowerUps, powerUp);
+        }
+
         internal static void Add(List<TankController2D> items, TankController2D item)
         {
             if (!items.Contains(item)) items.Add(item);
