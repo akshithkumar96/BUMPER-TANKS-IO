@@ -64,11 +64,16 @@ namespace BumperTanks.Network
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void BumperSocketConnect(string url, int id, string receiver);
         [DllImport("__Internal")] private static extern void BumperSocketSend(int id, string message);
+    [DllImport("__Internal")] private static extern void BumperSocketSendInput(int id, string message);
         [DllImport("__Internal")] private static extern void BumperSocketClose(int id);
 #else
         private ClientWebSocket socket;
         private CancellationTokenSource cancellation;
         private readonly SemaphoreSlim sendLock = new(1, 1);
+        private readonly object inputSendSync = new();
+        private string pendingInputFrame;
+        private bool inputSendActive;
+        private int inputSenderGeneration;
 #endif
 
         public void Connect(string url, string stablePlayerId, string name, string tankArchetype = "SpeedyBumper", string bearerToken = "")
@@ -105,7 +110,13 @@ namespace BumperTanks.Network
         public void SubmitInput(PlayerInputFrame input)
         {
             if (!IsConnected) return;
-            SendFrame(RealtimeMessageCodec.EncodeInput(input) + "\n");
+            var frame = RealtimeMessageCodec.EncodeInput(input) + "\n";
+#if UNITY_WEBGL && !UNITY_EDITOR
+            try { BumperSocketSendInput(webGlId, frame); }
+            catch (Exception exception) { QueueError(exception.Message); }
+#else
+            QueueLatestInputFrame(frame);
+#endif
         }
 
         private void ConnectTransport()
@@ -133,6 +144,14 @@ namespace BumperTanks.Network
             socket?.Dispose();
             socket = new ClientWebSocket();
             var generation = ++transportGeneration;
+#if !UNITY_WEBGL || UNITY_EDITOR
+            lock (inputSendSync)
+            {
+                pendingInputFrame = null;
+                inputSendActive = false;
+                inputSenderGeneration = generation;
+            }
+#endif
             _ = ConnectNativeAsync(socket, cancellation, generation);
 #endif
         }
@@ -189,6 +208,61 @@ namespace BumperTanks.Network
                     await current.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
             }
             finally { sendLock.Release(); }
+        }
+
+        private void QueueLatestInputFrame(string frame)
+        {
+            var current = socket;
+            var generation = transportGeneration;
+            var token = cancellation != null ? cancellation.Token : CancellationToken.None;
+            if (current == null || current.State != WebSocketState.Open) return;
+            lock (inputSendSync)
+            {
+                pendingInputFrame = frame;
+                if (inputSendActive) return;
+                inputSendActive = true;
+                inputSenderGeneration = generation;
+            }
+            _ = DrainLatestInputFramesAsync(current, token, generation);
+        }
+
+        private async Task DrainLatestInputFramesAsync(ClientWebSocket current, CancellationToken token, int generation)
+        {
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    string frame;
+                    lock (inputSendSync)
+                    {
+                        if (generation != inputSenderGeneration) return;
+                        frame = pendingInputFrame;
+                        pendingInputFrame = null;
+                        if (frame == null)
+                        {
+                            inputSendActive = false;
+                            return;
+                        }
+                    }
+                    await SendFrameNativeAsync(frame, current, token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception exception)
+            {
+                QueueMain(() => OnTransportError(generation, exception.Message));
+            }
+            finally
+            {
+                lock (inputSendSync)
+                {
+                    if (generation == inputSenderGeneration)
+                    {
+                        pendingInputFrame = null;
+                        inputSendActive = false;
+                    }
+                }
+            }
         }
 #endif
 
